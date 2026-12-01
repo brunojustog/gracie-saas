@@ -571,6 +571,8 @@ enum LeadNoteKind {
   ENROLLMENT_SUSPENDED
   ENROLLMENT_REACTIVATED
   ENROLLMENT_CANCELED
+  // v1.3-D: renovação anual registrada.
+  ENROLLMENT_RENEWED
   CLASS_SCHEDULED
   CLASS_ATTENDED
   CLASS_NO_SHOW
@@ -764,6 +766,14 @@ model Enrollment {
   expectedReturnAt DateTime?
   frozenDaysUsed   Int       @default(0)
   contractEndAt    DateTime?
+
+  /**
+   * v1.3-D: renovação anual. Null = nunca renovado (a 1ª renovação vence em
+   * `enrolledAt + duração do plano`). Ao renovar, guarda ATÉ quando está
+   * renovado (empurra +duração); a próxima renovação passa a vencer nessa data.
+   */
+  renewedUntil  DateTime?
+  lastRenewedAt DateTime?
 
   /**
    * v1.1-AB: próximo vencimento da mensalidade. Confirmar um pagamento
