@@ -12,6 +12,8 @@ import { generateSiteWebhookSecret, updateSiteWebhookConfig } from "./actions";
 
 type Initial = {
   siteWebhookSecret: string;
+  leadWhatsappNumber: string;
+  bioGreeting: string;
 };
 
 export function SiteWebhookForm({
@@ -22,12 +24,17 @@ export function SiteWebhookForm({
   initial: Initial;
 }) {
   const [secret, setSecret] = useState(initial.siteWebhookSecret);
+  const [waNumber, setWaNumber] = useState(initial.leadWhatsappNumber);
+  const [greeting, setGreeting] = useState(initial.bioGreeting);
+  const [campaign, setCampaign] = useState("");
   const [pending, startTransition] = useTransition();
 
   const handleSave = () => {
     startTransition(async () => {
       const result = await updateSiteWebhookConfig({
         siteWebhookSecret: secret || null,
+        leadWhatsappNumber: waNumber || null,
+        bioGreeting: greeting || null,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -36,6 +43,19 @@ export function SiteWebhookForm({
       toast.success("Configuração salva");
     });
   };
+
+  const origin =
+    typeof window !== "undefined"
+      ? `${window.location.protocol}//${window.location.host}`
+      : "";
+  const campaignSlug =
+    campaign
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, "-")
+      .replace(/^[-.]+|[-.]+$/g, "")
+      .slice(0, 60) || "bio";
+  const bioLink = `${origin}/go/${tenantSlug}?c=${campaignSlug}`;
 
   const handleGenerate = () => {
     startTransition(async () => {
@@ -165,6 +185,82 @@ export function SiteWebhookForm({
   -H "X-Site-Webhook-Secret: <secret>" \\
   -d '{"name":"Teste Site","phone":"(11) 99999-0000","message":"olá"}'`}
         </pre>
+      </div>
+
+      <div className="space-y-3 rounded-lg border bg-card p-4">
+        <div>
+          <h3 className="text-sm font-semibold">Links na bio (atribuição de campanha)</h3>
+          <p className="text-[11px] text-muted-foreground">
+            Gera links <code>/go/{tenantSlug}</code> pra usar na bio do
+            Instagram. Cada link abre o WhatsApp com uma mensagem pronta que
+            carrega um marcador <code>[#campanha]</code> invisível pro lead —
+            quando ele envia, a campanha fica gravada na origem do lead no
+            kanban. Assim dá pra saber de qual post/anúncio cada matrícula veio.
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor="wa">Número de WhatsApp que recebe os leads</Label>
+          <Input
+            id="wa"
+            type="text"
+            value={waNumber}
+            onChange={(e) => setWaNumber(e.target.value)}
+            placeholder="55 11 99999-8888 (com DDI e DDD)"
+            disabled={pending}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Com DDI e DDD, ex.: <code>5511999998888</code>. É o número público
+            do WhatsApp da unidade — <strong>não</strong> o da API de disparo.
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor="greeting">Mensagem pré-preenchida</Label>
+          <Input
+            id="greeting"
+            type="text"
+            value={greeting}
+            onChange={(e) => setGreeting(e.target.value)}
+            placeholder="Olá! Vim pela bio do Instagram e quero saber mais 🙂"
+            disabled={pending}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            O marcador <code>[#campanha]</code> é anexado automaticamente ao
+            final. Vazio = usa a saudação padrão.
+          </p>
+        </div>
+
+        <div className="space-y-1 border-t pt-3">
+          <Label htmlFor="camp">Gerar link pra uma campanha</Label>
+          <Input
+            id="camp"
+            type="text"
+            value={campaign}
+            onChange={(e) => setCampaign(e.target.value)}
+            placeholder="kids-promo"
+            disabled={pending}
+          />
+          <div className="mt-1 flex items-center gap-2">
+            <code className="flex-1 rounded bg-background px-2 py-1.5 text-xs font-mono break-all">
+              {bioLink}
+            </code>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                navigator.clipboard.writeText(bioLink);
+                toast.success("Link copiado");
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Salve o número acima antes de usar o link. Sem número configurado,
+            o link mostra um aviso em vez de abrir o WhatsApp.
+          </p>
+        </div>
       </div>
 
       <Button onClick={handleSave} disabled={pending} className="w-full">

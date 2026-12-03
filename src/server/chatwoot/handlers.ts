@@ -11,6 +11,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { type AdMarker, AD_TAG, extractMarkerFromText } from "@/server/attribution";
 import { appendLeadNote } from "@/server/lead-notes";
 import { findLeadIdByPhone } from "@/server/leads";
 import { enqueueWelcomeSequence, pauseLeadJobs } from "@/server/messaging";
@@ -92,8 +93,10 @@ export async function upsertLeadFromContact(params: {
   channel?: string | null;
   conversationId?: string | null;
   inboxId?: number | string | null;
+  /** v1.3-F: marcador de anúncio detectado na mensagem que originou o lead. */
+  ad?: AdMarker | null;
 }): Promise<HandlerResult> {
-  const { tenantId, contact, channel, conversationId, inboxId } = params;
+  const { tenantId, contact, channel, conversationId, inboxId, ad } = params;
 
   // Soft-deleted (v1.1-W) NÃO é "achado" aqui — se a vendedora apagou o lead
   // e o contato volta a interagir, cria um lead novo. O deletado fica na
@@ -148,6 +151,9 @@ export async function upsertLeadFromContact(params: {
         phone: contact.phone_number ?? null,
         email: contact.email ?? null,
         origin: channelToOrigin(channel),
+        // v1.3-F: grava o anúncio/campanha de origem já na criação.
+        originDetail: ad?.detail ?? null,
+        tags: ad ? [AD_TAG] : [],
         chatwootContactId: contact.id,
         chatwootConversationId: conversationId ?? null,
         chatwootInboxId: inboxIdNum,
@@ -162,6 +168,18 @@ export async function upsertLeadFromContact(params: {
         notes: "Lead criado via webhook do Chatwoot",
       },
     });
+    if (ad) {
+      await appendLeadNote(
+        {
+          tenantId,
+          leadId: lead.id,
+          kind: "AD_ATTRIBUTION",
+          body: `Origem detectada na 1ª mensagem: ${ad.label}`,
+          metadata: { kind: ad.kind, detail: ad.detail },
+        },
+        tx,
+      );
+    }
     return lead;
   });
 
@@ -293,6 +311,11 @@ export async function handleMessageCreated(
     return { kind: "skipped", reason: "sender sem id válido" };
   }
 
+  // v1.3-F: marcador de anúncio/campanha embutido no texto (ctwa "CTWA_xxx"
+  // do Meta, ou "[#campanha]" de um link da bio). Usado pra gravar a origem
+  // real do lead em originDetail.
+  const marker = extractMarkerFromText(event.content);
+
   // Se o Lead já existe, atualiza só lastInteractionAt. Caso contrário, cria
   // (cobre o caso onde conversation_created não chegou — webhook fora de ordem).
   const existing = await prisma.lead.findFirst({
@@ -301,6 +324,7 @@ export async function handleMessageCreated(
       id: true,
       tags: true,
       stageId: true,
+      originDetail: true,
       stage: { select: { name: true } },
     },
   });
@@ -385,6 +409,26 @@ export async function handleMessageCreated(
       kind: "WHATSAPP_REPLY",
       body: "Lead respondeu no WhatsApp",
     });
+
+    // v1.3-F: captura de origem de anúncio. Só grava se o lead ainda não tem
+    // originDetail (first-touch) — não sobrescreve uma atribuição anterior. O
+    // ctwa costuma vir em várias mensagens; capturamos na primeira que chegar.
+    if (marker && !existing.originDetail) {
+      await prisma.lead.update({
+        where: { id: existing.id },
+        data: {
+          originDetail: marker.detail,
+          ...(existing.tags.includes(AD_TAG) ? {} : { tags: { push: AD_TAG } }),
+        },
+      });
+      await appendLeadNote({
+        tenantId,
+        leadId: existing.id,
+        kind: "AD_ATTRIBUTION",
+        body: `Origem detectada: ${marker.label}`,
+        metadata: { kind: marker.kind, detail: marker.detail },
+      });
+    }
     return { kind: "updated", leadId: existing.id };
   }
 
@@ -408,5 +452,6 @@ export async function handleMessageCreated(
     channel: event.conversation?.channel ?? null,
     conversationId: normalizeId(event.conversation?.id),
     inboxId: event.conversation?.inbox_id ?? null,
+    ad: marker,
   });
 }

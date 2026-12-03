@@ -8,12 +8,22 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/server/tenant";
 
-const schema = z.object({
-  siteWebhookSecret: z
+/** String opcional que vira null quando vazia; aparada e limitada. */
+const optional = (max: number) =>
+  z
     .string()
-    .max(200)
-    .nullable()
-    .or(z.literal("").transform(() => null)),
+    .max(max)
+    .transform((s) => {
+      const t = s.trim();
+      return t === "" ? null : t;
+    })
+    .nullable();
+
+const schema = z.object({
+  siteWebhookSecret: optional(200),
+  // v1.3-F: número público de WhatsApp (recebe os leads da bio) + saudação.
+  leadWhatsappNumber: optional(30),
+  bioGreeting: optional(400),
 });
 
 export async function updateSiteWebhookConfig(
@@ -27,6 +37,8 @@ export async function updateSiteWebhookConfig(
     where: { id: tenant.id },
     data: {
       siteWebhookSecret: parsed.data.siteWebhookSecret ?? null,
+      leadWhatsappNumber: parsed.data.leadWhatsappNumber ?? null,
+      bioGreeting: parsed.data.bioGreeting ?? null,
     },
   });
 

@@ -173,6 +173,20 @@ model Tenant {
   siteWebhookSecret     String?
 
   /**
+   * v1.3-F: Links na bio com atribuição de campanha. `leadWhatsappNumber` é o
+   * número PÚBLICO de WhatsApp (o que recebe os leads — não o da WuzAPI de
+   * disparo). Formato livre; normalizado pra dígitos no redirect `/go/<slug>`.
+   * Vazio = os links da bio não funcionam (a rota responde "não configurado").
+   *
+   * `bioGreeting` é o texto pré-preenchido na conversa que abre no WhatsApp.
+   * O redirect anexa um marcador `[#<campanha>]` ao final — capturado no
+   * webhook do Chatwoot e gravado em Lead.originDetail (mesmo mecanismo do
+   * ctwa "CTWA_xxx" que o Meta injeta). Vazio = usa a saudação padrão.
+   */
+  leadWhatsappNumber    String?
+  bioGreeting           String?
+
+  /**
    * v1.3-A: Cielo E-commerce 3.0 — cobrança recorrente da mensalidade no
    * cartão (Recorrência Programada). Ver src/server/cielo/.
    *   - cieloEnvironment: "sandbox" | "production". Null = integração desligada.
@@ -602,6 +616,9 @@ enum LeadNoteKind {
   // v1.3-A: eventos da recorrência Cielo (cartão cadastrado, cobrança
   // recusada, recorrência desativada). Baixa paga usa PAYMENT_CONFIRMED.
   CIELO_EVENT
+  // v1.3-F: origem de anúncio detectada na 1ª mensagem (ctwa "CTWA_xxx" do
+  // Meta, ou marcador "[#campanha]" de um link da bio). Grava em originDetail.
+  AD_ATTRIBUTION
 }
 
 /**
