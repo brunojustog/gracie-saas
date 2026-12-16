@@ -255,6 +255,7 @@ model DailyReportSnapshot {
   compareceram  Int
   avulsas       Int
   ativos        Int
+  pausados      Int      @default(0) // v76: congelados SEM receita (PAUSADO) no fim do dia — ponto-no-tempo. Explica por que Ativos muda sem matrícula/cancelamento.
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

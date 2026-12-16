@@ -24,6 +24,7 @@ export async function getRangeDigest(tenantId: string, from: Date, to: Date) {
     compareceram,
     avulsas,
     ativos,
+    pausados,
   ] = await Promise.all([
       prisma.enrollment.count({
         where: { tenantId, ...live, enrolledAt: { gte: from, lte: to } },
@@ -90,6 +91,22 @@ export async function getRangeDigest(tenantId: string, from: Date, to: Date) {
           ],
         },
       }),
+      // v76: PAUSADOS no fim do intervalo (ponto-no-tempo) = exatamente o
+      // subconjunto que a query de `ativos` acima EXCLUI (congelado sem
+      // receita). Expor esse número torna legível por que "Ativos" sobe/desce
+      // sem matrícula nem cancelamento: pausa e reativação não têm coluna
+      // própria. Base "bruta" ≈ ativos + pausados (fecha com matríc − cancel).
+      prisma.enrollment.count({
+        where: {
+          tenantId,
+          ...live,
+          status: "ACTIVE",
+          frozenKind: "PAUSADO",
+          suspendedAt: { not: null, lte: to },
+          enrolledAt: { lte: to },
+          OR: [{ canceledAt: null }, { canceledAt: { gt: to } }],
+        },
+      }),
     ]);
   return {
     matriculas,
@@ -98,6 +115,7 @@ export async function getRangeDigest(tenantId: string, from: Date, to: Date) {
     compareceram,
     avulsas,
     ativos,
+    pausados,
   };
 }
 
@@ -111,6 +129,7 @@ export async function getDailyDigest(tenantId: string, now: Date = new Date()) {
     compareceramHoje: d.compareceram,
     avulsasHoje: d.avulsas,
     ativosTotal: d.ativos,
+    pausadosTotal: d.pausados,
   };
 }
 
@@ -143,6 +162,7 @@ function buildMessage(
     `🎟️ Aulas avulsas: ${month.avulsas}`,
     "",
     `👥 Alunos ativos: ${day.ativosTotal}`,
+    `⏸️ Pausados: ${day.pausadosTotal} (congelados sem receita — não entram em Ativos)`,
     "",
     "Ver o quadro completo (sem login):",
     link,
@@ -235,6 +255,7 @@ export async function storeDailySnapshot(
     compareceram: d.compareceramHoje,
     avulsas: d.avulsasHoje,
     ativos: d.ativosTotal,
+    pausados: d.pausadosTotal,
   };
   await prisma.dailyReportSnapshot.upsert({
     where: { tenantId_day: { tenantId, day } },
@@ -258,6 +279,7 @@ export async function getRecentSnapshots(tenantId: string, n = 7) {
       compareceram: true,
       avulsas: true,
       ativos: true,
+      pausados: true,
     },
   });
   return rows.reverse(); // mais antigo → mais novo (esquerda → direita)

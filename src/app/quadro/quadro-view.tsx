@@ -720,6 +720,7 @@ function DailyStrip({ snapshots }: { snapshots: DailySnapshot[] }) {
                 <li className="flex justify-between"><span>❌ Cancel.</span><span className="font-medium tabular-nums">{s.cancelamentos}</span></li>
                 <li className="flex justify-between"><span>🥋 Exper.</span><span className="font-medium tabular-nums">{s.experimentais} ({s.compareceram})</span></li>
                 <li className="flex justify-between"><span>🎟️ Avulsas</span><span className="font-medium tabular-nums">{s.avulsas}</span></li>
+                <li className="flex justify-between text-muted-foreground"><span>⏸️ Pausados</span><span className="font-medium tabular-nums">{s.pausados}</span></li>
                 <li className="flex justify-between border-t pt-0.5"><span>👥 Ativos</span><span className="font-semibold tabular-nums">{s.ativos}</span></li>
               </ul>
             </div>
@@ -728,6 +729,8 @@ function DailyStrip({ snapshots }: { snapshots: DailySnapshot[] }) {
       </div>
       <p className="mt-2 text-[11px] text-muted-foreground">
         🥋 Experimentais = total no dia (entre parênteses, quantos compareceram).
+        ⏸️ Pausados = congelados sem receita (PAUSADO) naquele dia; eles NÃO entram em
+        Ativos, então quando alguém pausa ou volta, Ativos muda sem ser matrícula/cancelamento.
       </p>
     </div>
   );
